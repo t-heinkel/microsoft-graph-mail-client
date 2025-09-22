@@ -8,12 +8,13 @@ from msgraph.generated.models.o_data_errors.o_data_error import ODataError
 from graph import Graph
 import pandas as pd
 import re
+import html
 
 class EmailGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Microsoft Graph Email Sender")
-        self.root.geometry("600x700")
+        self.root.geometry("700x800")
         
         # Initialize variables
         self.graph = None
@@ -23,6 +24,7 @@ class EmailGUI:
         self.subject = ""
         self.device_code = ""
         self.verification_uri = ""
+        self.html_enabled = tk.BooleanVar(value=True)  # HTML enabled by default
         
         self.setup_ui()
         self.setup_graph()
@@ -87,13 +89,22 @@ class EmailGUI:
         self.open_browser_button.pack(side='left', padx=5)
     
     def setup_config_tab(self, frame):
+        # HTML/Plain text toggle
+        format_frame = ttk.LabelFrame(frame, text="Email Format", padding="10")
+        format_frame.pack(fill='x', pady=(10, 20))
+        
+        ttk.Radiobutton(format_frame, text="HTML (supports bold, colors, emojis)", 
+                       variable=self.html_enabled, value=True, command=self.update_message_instructions).pack(anchor='w')
+        ttk.Radiobutton(format_frame, text="Plain Text (simple text only)", 
+                       variable=self.html_enabled, value=False, command=self.update_message_instructions).pack(anchor='w')
+        
         # Input file selection
         ttk.Label(frame, text="Excel Input File:", font=('Arial', 12, 'bold')).pack(anchor='w', pady=(10, 5))
         
         file_frame = ttk.Frame(frame)
         file_frame.pack(fill='x', pady=5)
         
-        self.file_entry = ttk.Entry(file_frame, width=30)
+        self.file_entry = ttk.Entry(file_frame, width=50)
         self.file_entry.pack(side='left', fill='x', expand=True)
         
         ttk.Button(file_frame, text="Browse", command=self.browse_input_file).pack(side='right', padx=(5, 0))
@@ -115,11 +126,54 @@ class EmailGUI:
         # Load message from file button
         ttk.Button(frame, text="Load Message from File", command=self.load_message_file).pack(pady=10)
         
-        # Instructions
-        instructions = ttk.Label(frame, text="Use {column_name} in your message to insert values from Excel columns.\n"
-                                           "Example: Hello {name}, your order {order_id} is ready!",
-                                justify='center', foreground='blue')
-        instructions.pack(pady=10)
+        # HTML Formatting Help
+        self.html_help_frame = ttk.LabelFrame(frame, text="HTML Formatting Examples", padding="10")
+        self.html_help_frame.pack(fill='x', pady=10)
+        
+        html_examples = """Common HTML tags you can use:
+• <b>Bold text</b> or <strong>Bold text</strong>
+• <i>Italic text</i> or <em>Italic text</em>
+• <u>Underlined text</u>
+• <br> for line breaks
+• <p>Paragraph</p>
+• <h1>Large heading</h1>, <h2>Medium heading</h2>, <h3>Small heading</h3>
+• <font color="red">Red text</font> or <font color="#FF0000">Red text</font>
+• <font size="5">Large text</font>
+• Emojis work directly: 😊 🎉 ✨ 📧 💼
+• <ul><li>Bullet point 1</li><li>Bullet point 2</li></ul>
+• <a href="https://example.com">Link text</a>"""
+        
+        self.html_help_text = tk.Text(self.html_help_frame, height=8, width=80, wrap=tk.WORD, 
+                                     font=('Courier', 9), state='normal')
+        self.html_help_text.insert(1.0, html_examples)
+        self.html_help_text.config(state='disabled')
+        self.html_help_text.pack(fill='both', expand=True)
+        
+        # Instructions (will be updated based on format selection)
+        self.instructions_label = ttk.Label(frame, text="", justify='center', foreground='blue')
+        self.instructions_label.pack(pady=10)
+        
+        # Now we can safely call these functions since html_help_frame exists
+        self.update_message_instructions()
+    
+    def update_message_instructions(self):
+        if self.html_enabled.get():
+            instruction_text = """Use {column_name} to insert values from Excel columns.
+HTML formatting is enabled - you can use bold, colors, emojis, etc.
+Example: <b>Hello {name}</b>, your order <font color="blue">{order_id}</font> is ready! 🎉"""
+        else:
+            instruction_text = """Use {column_name} to insert values from Excel columns.
+Plain text mode - no HTML formatting available.
+Example: Hello {name}, your order {order_id} is ready!"""
+        
+        self.instructions_label.config(text=instruction_text)
+        self.update_html_help_visibility()
+    
+    def update_html_help_visibility(self):
+        if self.html_enabled.get():
+            self.html_help_frame.pack(fill='x', pady=10)
+        else:
+            self.html_help_frame.pack_forget()
     
     def setup_send_tab(self, frame):
         # Preview section
@@ -227,7 +281,7 @@ class EmailGUI:
     def load_message_file(self):
         filename = filedialog.askopenfilename(
             title="Select Message File",
-            filetypes=[("Text files", "*.txt"), ("All files", "*.*")]
+            filetypes=[("Text files", "*.txt"), ("HTML files", "*.html"), ("All files", "*.*")]
         )
         if filename:
             try:
@@ -267,7 +321,8 @@ class EmailGUI:
             # Generate preview
             preview_content = f"Subject: {subject}\n\n"
             preview_content += f"Found {len(df)} recipients\n"
-            preview_content += f"Variables to replace: {variables}\n\n"
+            preview_content += f"Variables to replace: {variables}\n"
+            preview_content += f"Format: {'HTML' if self.html_enabled.get() else 'Plain Text'}\n\n"
             
             # Show first few examples
             for i, (index, row) in enumerate(df.iterrows()):
@@ -286,7 +341,10 @@ class EmailGUI:
                     
                     preview_content += f"--- Email {i+1} ---\n"
                     preview_content += f"To: {recipient_email}\n"
-                    preview_content += f"Message: {personalized_message[:100]}...\n\n"
+                    if self.html_enabled.get():
+                        preview_content += f"HTML Message: {personalized_message[:150]}...\n\n"
+                    else:
+                        preview_content += f"Message: {personalized_message[:150]}...\n\n"
                     
                 except Exception as e:
                     preview_content += f"Error processing row {i+1}: {str(e)}\n\n"
@@ -305,7 +363,8 @@ class EmailGUI:
             return
         
         # Confirm before sending
-        if not messagebox.askyesno("Confirm", "Are you sure you want to send all emails?"):
+        format_type = "HTML" if self.html_enabled.get() else "plain text"
+        if not messagebox.askyesno("Confirm", f"Are you sure you want to send all emails in {format_type} format?"):
             return
         
         # Disable send button during sending
@@ -324,6 +383,7 @@ class EmailGUI:
             input_file = self.file_entry.get()
             subject = self.subject_entry.get()
             message = self.message_text.get(1.0, tk.END)
+            is_html = self.html_enabled.get()
             
             # Load Excel file
             df = pd.read_excel(input_file)
@@ -352,8 +412,8 @@ class EmailGUI:
                     personalized_message = message.format(**variables_dict)
                     recipient_email = row["email"]
                     
-                    # Send email
-                    loop.run_until_complete(self.graph.send_mail(subject, personalized_message, recipient_email))
+                    # Send email with HTML flag
+                    loop.run_until_complete(self.graph.send_mail(subject, personalized_message, recipient_email, is_html))
                     
                     sent_count += 1
                     self.root.after(0, lambda: self.progress.config(value=sent_count))

@@ -88,11 +88,26 @@ class Graph:
             request_configuration=request_config)
         return messages
 
-    async def send_mail(self, subject: str, body: str, recipient: str):
+    async def send_mail(self, subject: str, body: str, recipient: str, is_html: bool = True):
+        """
+        Send an email via Microsoft Graph
+        
+        Args:
+            subject: Email subject line
+            body: Email content (can be HTML or plain text)
+            recipient: Recipient email address
+            is_html: If True, sends as HTML email. If False, sends as plain text.
+        """
         message = Message()
         message.subject = subject
         message.body = ItemBody()
-        message.body.content_type = BodyType.Text
+        
+        # Set content type based on whether HTML is enabled
+        if is_html:
+            message.body.content_type = BodyType.Html
+        else:
+            message.body.content_type = BodyType.Text
+            
         message.body.content = body
 
         to_recipient = Recipient()
