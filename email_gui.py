@@ -160,6 +160,7 @@ class EmailGUI:
         if self.html_enabled.get():
             instruction_text = """Use {column_name} to insert values from Excel columns.
 HTML formatting is enabled - you can use bold, colors, emojis, etc.
+Line breaks are automatically converted to <br> tags.
 Example: <b>Hello {name}</b>, your order <font color="blue">{order_id}</font> is ready! 🎉"""
         else:
             instruction_text = """Use {column_name} to insert values from Excel columns.
@@ -337,12 +338,17 @@ Example: Hello {name}, your order {order_id} is ready!"""
                             variables_dict[var] = str(row[var])
                     
                     personalized_message = message.format(**variables_dict)
+                    
+                    # Get recipient email
                     recipient_email = row.get("email", "No email column found")
                     
                     preview_content += f"--- Email {i+1} ---\n"
                     preview_content += f"To: {recipient_email}\n"
+                    
+                    # Convert line breaks to <br> tags for preview if HTML is enabled
                     if self.html_enabled.get():
-                        preview_content += f"HTML Message: {personalized_message[:150]}...\n\n"
+                        preview_message = self.convert_line_breaks_to_html(personalized_message)
+                        preview_content += f"HTML Message: {preview_message[:150]}...\n\n"
                     else:
                         preview_content += f"Message: {personalized_message[:150]}...\n\n"
                     
@@ -410,6 +416,11 @@ Example: Hello {name}, your order {order_id} is ready!"""
                     
                     # Replace variables in message
                     personalized_message = message.format(**variables_dict)
+                    
+                    # Convert line breaks to <br> tags if HTML is enabled
+                    if is_html:
+                        personalized_message = self.convert_line_breaks_to_html(personalized_message)
+                    
                     recipient_email = row["email"]
                     
                     # Send email with HTML flag
@@ -492,6 +503,23 @@ After entering the code in your browser, wait for authentication to complete."""
             except Exception as e:
                 messagebox.showerror("Error", f"Could not open browser: {str(e)}")
                 messagebox.showinfo("Manual Login", f"Please manually go to: {self.verification_uri}")
+    
+    def convert_line_breaks_to_html(self, text):
+        """
+        Convert regular line breaks to HTML <br> tags for HTML emails
+        Also handles double line breaks for paragraph spacing
+        """
+        # First, handle double line breaks (empty lines) -> convert to paragraph breaks
+        text = text.replace('\n\n', '</p><p>')
+        
+        # Then convert single line breaks to <br> tags
+        text = text.replace('\n', '<br>')
+        
+        # If we have paragraph breaks, wrap the whole thing in <p> tags
+        if '</p><p>' in text:
+            text = '<p>' + text + '</p>'
+        
+        return text
     
     def run(self):
         # Setup graph after everything is initialized
